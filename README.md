@@ -22,6 +22,12 @@ cd trading
 - [Investopedia](https://www.investopedia.com) — terminology and concepts
 - [Yahoo Finance](https://finance.yahoo.com) — market data
 
+## Contributing
+
+1. Fork the repo and create a branch from `master`.
+2. Make your changes and commit with a clear message.
+3. Open a pull request describing what you changed and why.
+
 ## License
 
 MIT
