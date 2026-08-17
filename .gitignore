@@ -40,3 +40,8 @@ Thumbs.db
 # Logs
 *.log
 logs/
+
+# Digital payments dashboard — large data files
+digital_payments_dashboard/data/online_retail_II.xlsx
+digital_payments_dashboard/data/cleaned_transactions.csv
+digital_payments_dashboard/data/transactions.db

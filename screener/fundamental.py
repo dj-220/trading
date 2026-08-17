@@ -1,15 +1,4 @@
-import numpy as np
 from screener.data import safe_get
-
-
-def _s_pe(v):
-    if v is None: return 50
-    if v < 0:     return 5
-    if v <= 15:   return 100
-    if v <= 25:   return 80
-    if v <= 35:   return 60
-    if v <= 50:   return 35
-    return 15
 
 
 def _s_roe(v):
@@ -23,20 +12,31 @@ def _s_roe(v):
     return 0
 
 
-def _s_growth(v):
+def _s_pb(v):
     if v is None: return 50
-    v *= 100
-    if v >= 20: return 100
-    if v >= 15: return 82
-    if v >= 10: return 68
-    if v >= 5:  return 50
-    if v >= 0:  return 28
-    return 8
+    if v < 0:    return 5
+    if v < 1.0:  return 100
+    if v < 2.0:  return 80
+    if v < 3.5:  return 60
+    if v < 6.0:  return 35
+    return 15
+
+
+def _s_ey(pe):
+    if pe is None: return 50
+    if pe <= 0:    return 5
+    ey = (1 / pe) * 100
+    if ey >= 8:  return 100
+    if ey >= 5:  return 80
+    if ey >= 3:  return 60
+    if ey >= 2:  return 38
+    if ey >= 0:  return 20
+    return 5
 
 
 def _s_de(v):
     if v is None: return 50
-    if v > 10: v /= 100   # sometimes given as percentage
+    if v > 10: v /= 100
     if v < 0.25: return 100
     if v < 0.5:  return 82
     if v < 1.0:  return 62
@@ -55,42 +55,44 @@ def _s_margin(v):
     return 5
 
 
-def _fmt(v, pct=False, mult=1, prefix=''):
+def _fmt(v, pct=False, mult=1):
     if v is None: return 'N/A'
     v = float(v) * mult
-    return f"{prefix}{v:.1f}{'%' if pct else ''}"
+    return f"{v:.1f}{'%' if pct else ''}"
 
 
 def compute(info: dict) -> dict:
     pe     = safe_get(info, 'trailingPE', 'forwardPE')
     roe    = safe_get(info, 'returnOnEquity')
-    growth = safe_get(info, 'revenueGrowth', 'earningsGrowth')
+    pb     = safe_get(info, 'priceToBook')
     de     = safe_get(info, 'debtToEquity')
     margin = safe_get(info, 'profitMargins', 'operatingMargins')
 
-    s_pe     = _s_pe(pe)
     s_roe    = _s_roe(roe)
-    s_growth = _s_growth(growth)
+    s_pb     = _s_pb(pb)
+    s_ey     = _s_ey(pe)
     s_de     = _s_de(de)
     s_margin = _s_margin(margin)
 
-    score = s_pe*0.30 + s_roe*0.25 + s_growth*0.20 + s_de*0.15 + s_margin*0.10
+    score = s_roe*0.30 + s_pb*0.25 + s_ey*0.20 + s_de*0.15 + s_margin*0.10
+
+    ey_str = f"{(1/pe*100):.1f}%" if (pe and pe > 0) else 'N/A'
 
     return {
         'score': round(score, 1),
         'metrics': {
-            'P/E Ratio':        _fmt(pe),
-            'ROE':              _fmt(roe,    pct=True, mult=100),
-            'Revenue Growth':   _fmt(growth, pct=True, mult=100),
-            'Debt / Equity':    _fmt(de),
-            'Profit Margin':    _fmt(margin, pct=True, mult=100),
+            'ROE':            _fmt(roe,    pct=True, mult=100),
+            'Price / Book':   _fmt(pb),
+            'Earnings Yield': ey_str,
+            'Debt / Equity':  _fmt(de),
+            'Profit Margin':  _fmt(margin, pct=True, mult=100),
         },
         'sub_scores': {
-            'P/E Ratio':      round(s_pe, 1),
             'ROE':            round(s_roe, 1),
-            'Revenue Growth': round(s_growth, 1),
+            'Price/Book':     round(s_pb, 1),
+            'Earnings Yield': round(s_ey, 1),
             'Debt/Equity':    round(s_de, 1),
             'Profit Margin':  round(s_margin, 1),
         },
-        'raw': {'pe': pe, 'roe': roe, 'growth': growth, 'de': de, 'margin': margin},
+        'raw': {'pe': pe, 'roe': roe, 'pb': pb, 'de': de, 'margin': margin},
     }

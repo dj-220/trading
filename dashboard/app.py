@@ -11,7 +11,7 @@ from pathlib import Path
 from screener.data import fetch
 from screener.scorer import run as screen
 
-# ── Config ───────────────────────────────────────────────────────────────────
+# ── Config ────────────────────────────────────────────────────────────────────
 st.set_page_config(page_title="NSE Stock Screener", page_icon="📊", layout="wide")
 
 st.markdown("""
@@ -34,17 +34,6 @@ st.markdown("""
   .metric-row:last-child { border-bottom: none; }
   .metric-name  { color: #8b949e; }
   .metric-value { color: #e6edf3; font-weight: 600; }
-  .f-row { display: flex; align-items: flex-start; gap: 10px;
-            padding: 8px 0; border-bottom: 1px solid #21262d; font-size: 0.8rem; }
-  .f-row:last-child { border-bottom: none; }
-  .f-badge { flex-shrink: 0; width: 24px; height: 24px; border-radius: 50%;
-              display: flex; align-items: center; justify-content: center;
-              font-size: 0.68rem; font-weight: 800; }
-  .f-pass { background: #0d4429; color: #3fb950; }
-  .f-fail { background: #4c0519; color: #f85149; }
-  .f-text { flex: 1; }
-  .f-name { color: #e6edf3; font-weight: 600; }
-  .f-detail { color: #8b949e; font-size: 0.73rem; margin-top: 1px; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -54,10 +43,9 @@ with st.sidebar:
     st.markdown("**Strategy:** Multi-Factor Rating")
     st.divider()
     st.markdown("**Scoring Weights**")
-    st.markdown("🏦 Fundamental · **35%**")
-    st.markdown("🔬 Piotroski F-Score · **20%**")
-    st.markdown("📈 Technical · **25%**")
-    st.markdown("🚀 Momentum · **20%**")
+    st.markdown("🏦 Value & Quality · **40%**")
+    st.markdown("🚀 Momentum · **35%**")
+    st.markdown("📈 Price Trend · **25%**")
     st.divider()
     st.markdown("**Rating Scale**")
     st.markdown("🟢 75–100 · Strong Buy")
@@ -67,7 +55,7 @@ with st.sidebar:
     st.markdown("🔴 0–30  · Strong Sell")
     st.divider()
     st.caption("Data: Yahoo Finance (yfinance)")
-    st.caption("Piotroski (2000) · JAR")
+    st.caption("Fama-French (2015) · Jegadeesh-Titman (1993)")
 
 # ── Header ────────────────────────────────────────────────────────────────────
 st.markdown("# 📊 NSE Stock Screener")
@@ -99,10 +87,9 @@ if go_btn and symbol.strip():
     score  = result['final_score']
     color  = result['rating_color']
     rating = result['rating']
-    t      = result['technical']
     f      = result['fundamental']
-    p      = result['piotroski']
     m      = result['momentum']
+    t      = result['technical']
     hist   = result['hist']
 
     # ── Company banner ────────────────────────────────────────────────────────
@@ -123,8 +110,8 @@ if go_btn and symbol.strip():
     </div>
     """, unsafe_allow_html=True)
 
-    # ── Score gauge + 4 pillar cards ─────────────────────────────────────────
-    g_col, t_col, f_col, p_col, m_col = st.columns([2, 1, 1, 1, 1])
+    # ── Score gauge + 3 pillar cards ─────────────────────────────────────────
+    g_col, f_col, m_col, t_col = st.columns([2, 1, 1, 1])
 
     with g_col:
         fig_gauge = go.Figure(go.Indicator(
@@ -154,8 +141,8 @@ if go_btn and symbol.strip():
         )
         st.plotly_chart(fig_gauge, use_container_width=True)
 
-    def pillar_card(col, label, icon, sc, color_override=None):
-        c = color_override or ("#34d399" if sc >= 65 else "#fbbf24" if sc >= 45 else "#fb7185")
+    def pillar_card(col, label, icon, sc):
+        c = "#34d399" if sc >= 65 else "#fbbf24" if sc >= 45 else "#fb7185"
         col.markdown(f"""
         <div class="score-card">
           <div class="score-label">{icon} {label}</div>
@@ -163,92 +150,106 @@ if go_btn and symbol.strip():
           <div class="score-sub">/ 100</div>
         </div>""", unsafe_allow_html=True)
 
-    pillar_card(t_col,  "Technical",    "📈", t['score'])
-    pillar_card(f_col,  "Fundamental",  "🏦", f['score'])
-
-    # Piotroski card shows F-score out of 9
-    fp = p['f_score']
-    fc = "#34d399" if fp >= 7 else "#fbbf24" if fp >= 4 else "#fb7185"
-    p_col.markdown(f"""
-    <div class="score-card">
-      <div class="score-label">🔬 Piotroski</div>
-      <div class="score-value" style="color:{fc}">{fp}</div>
-      <div class="score-sub">/ 9</div>
-    </div>""", unsafe_allow_html=True)
-
-    pillar_card(m_col,  "Momentum",     "🚀", m['score'])
+    pillar_card(f_col, "Value & Quality", "🏦", f['score'])
+    pillar_card(m_col, "Momentum",        "🚀", m['score'])
+    pillar_card(t_col, "Price Trend",     "📈", t['score'])
 
     st.markdown("---")
 
     # ── Tabs ─────────────────────────────────────────────────────────────────
-    tab1, tab2, tab3, tab4 = st.tabs(["🔬 Piotroski F-Score", "📈 Technical", "🏦 Fundamental", "🚀 Momentum"])
+    tab1, tab2, tab3 = st.tabs(["🏦 Value & Quality", "🚀 Momentum", "📈 Price Trend"])
 
-    # ── TAB 1: Piotroski ─────────────────────────────────────────────────────
+    # ── TAB 1: Value & Quality ────────────────────────────────────────────────
     with tab1:
-        passed = sum(p['signals'].values())
-        st.markdown(f"### Piotroski F-Score: **{passed} / 9**")
-        st.caption("Source: Piotroski, J.D. (2000). *Value Investing: The Use of Historical Financial Statement Information to Separate Winners from Losers.* Journal of Accounting Research, 38, 1–41.")
+        st.markdown(f"### Value & Quality Score: **{f['score']} / 100**")
+        st.caption("Sub-factor weights: ROE 30% · Price/Book 25% · Earnings Yield 20% · Debt/Equity 15% · Profit Margin 10%")
 
-        cats = {
-            'Profitability': ['F1 · ROA Positive', 'F2 · Cash Flow Positive', 'F3 · ROA Improving', 'F4 · Earnings Quality'],
-            'Leverage & Liquidity': ['F5 · Leverage Reduced', 'F6 · Liquidity Improved', 'F7 · No Share Dilution'],
-            'Efficiency': ['F8 · Gross Margin Improved', 'F9 · Asset Turnover Improved'],
-        }
+        fn = list(f['sub_scores'].keys())
+        fv = list(f['sub_scores'].values())
+        fc = ["#34d399" if v >= 65 else "#fbbf24" if v >= 45 else "#fb7185" for v in fv]
+        fig_f = go.Figure()
+        fig_f.add_trace(go.Bar(x=fn, y=fv, marker_color=fc,
+                                text=[str(v) for v in fv], textposition='outside'))
+        fig_f.update_layout(template='plotly_dark', height=220,
+                             paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
+                             yaxis=dict(range=[0, 115], showgrid=False),
+                             margin=dict(l=0, r=0, t=10, b=0), showlegend=False)
+        st.plotly_chart(fig_f, use_container_width=True)
 
-        c1, c2, c3 = st.columns(3)
-        for col, (cat_name, keys) in zip([c1, c2, c3], cats.items()):
-            cat_passed = sum(p['signals'].get(k, 0) for k in keys)
-            col.markdown(f"**{cat_name}** ({cat_passed}/{len(keys)})")
-            rows_html = ""
-            for k in keys:
-                passed_flag = p['signals'].get(k, 0)
-                badge_cls = "f-pass" if passed_flag else "f-fail"
-                badge_txt = "✓" if passed_flag else "✗"
-                detail    = p['details'].get(k, '')
-                rows_html += f"""
-                <div class="f-row">
-                  <div class="f-badge {badge_cls}">{badge_txt}</div>
-                  <div class="f-text">
-                    <div class="f-name">{k}</div>
-                    <div class="f-detail">{detail}</div>
-                  </div>
-                </div>"""
-            col.markdown(rows_html, unsafe_allow_html=True)
+        rows = "".join(
+            f'<div class="metric-row"><span class="metric-name">{k}</span>'
+            f'<span class="metric-value">{v}</span></div>'
+            for k, v in f['metrics'].items()
+        )
+        st.markdown(
+            f'<div style="background:#161b22;border:1px solid #30363d;border-radius:10px;padding:14px">{rows}</div>',
+            unsafe_allow_html=True
+        )
 
-    # ── TAB 2: Technical ─────────────────────────────────────────────────────
+    # ── TAB 2: Momentum ───────────────────────────────────────────────────────
     with tab2:
-        st.markdown(f"### Technical Score: **{t['score']} / 100**")
+        st.markdown(f"### Momentum Score: **{m['score']} / 100**")
+        st.caption("Sub-factor weights: 6M Return 50% · 3M Return 35% · 52W High Position 15% — most recent month skipped to avoid short-term reversal")
 
-        # Sub-scores bar
+        mn = list(m['sub_scores'].keys())
+        mv = list(m['sub_scores'].values())
+        mc = ["#34d399" if v >= 65 else "#fbbf24" if v >= 45 else "#fb7185" for v in mv]
+        fig_m = go.Figure()
+        fig_m.add_trace(go.Bar(x=mn, y=mv, marker_color=mc,
+                                text=[str(v) for v in mv], textposition='outside'))
+        fig_m.update_layout(template='plotly_dark', height=220,
+                             paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
+                             yaxis=dict(range=[0, 115], showgrid=False),
+                             margin=dict(l=0, r=0, t=10, b=0), showlegend=False)
+        st.plotly_chart(fig_m, use_container_width=True)
+
+        rows = "".join(
+            f'<div class="metric-row"><span class="metric-name">{k}</span>'
+            f'<span class="metric-value">{v}</span></div>'
+            for k, v in m['metrics'].items()
+        )
+        st.markdown(
+            f'<div style="background:#161b22;border:1px solid #30363d;border-radius:10px;padding:14px">{rows}</div>',
+            unsafe_allow_html=True
+        )
+
+    # ── TAB 3: Price Trend ────────────────────────────────────────────────────
+    with tab3:
+        st.markdown(f"### Price Trend Score: **{t['score']} / 100**")
+        st.caption("Sub-factor weights: EMA 200 Trend 55% · EMA 50 Trend 25% · Volume 20%")
+
+        tn = list(t['sub_scores'].keys())
+        tv = list(t['sub_scores'].values())
+        tc = ["#34d399" if v >= 65 else "#fbbf24" if v >= 45 else "#fb7185" for v in tv]
         fig_t = go.Figure()
-        names  = list(t['sub_scores'].keys())
-        values = list(t['sub_scores'].values())
-        colors = ["#34d399" if v >= 65 else "#fbbf24" if v >= 45 else "#fb7185" for v in values]
-        fig_t.add_trace(go.Bar(x=names, y=values, marker_color=colors,
-                                text=[f"{v}" for v in values], textposition='outside'))
+        fig_t.add_trace(go.Bar(x=tn, y=tv, marker_color=tc,
+                                text=[str(v) for v in tv], textposition='outside'))
         fig_t.update_layout(template='plotly_dark', height=220,
                              paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
-                             yaxis=dict(range=[0, 110], showgrid=False),
+                             yaxis=dict(range=[0, 115], showgrid=False),
                              margin=dict(l=0, r=0, t=10, b=0), showlegend=False)
         st.plotly_chart(fig_t, use_container_width=True)
 
-        # Metrics
-        rows = "".join(f'<div class="metric-row"><span class="metric-name">{k}</span>'
-                       f'<span class="metric-value">{v}</span></div>'
-                       for k, v in t['metrics'].items())
-        st.markdown(f'<div style="background:#161b22;border:1px solid #30363d;border-radius:10px;padding:14px">{rows}</div>',
-                    unsafe_allow_html=True)
+        rows = "".join(
+            f'<div class="metric-row"><span class="metric-name">{k}</span>'
+            f'<span class="metric-value">{v}</span></div>'
+            for k, v in t['metrics'].items()
+        )
+        st.markdown(
+            f'<div style="background:#161b22;border:1px solid #30363d;border-radius:10px;padding:14px">{rows}</div>',
+            unsafe_allow_html=True
+        )
 
-        # Price chart with EMA + RSI
+        # Price chart with EMA + Volume
         st.markdown("#### Price Chart (6 months)")
         plot = hist.tail(126).copy()
         close = plot['Close']
         plot['EMA50']  = close.ewm(span=50,  adjust=False).mean()
         plot['EMA200'] = close.ewm(span=200, adjust=False).mean()
-        delta = close.diff()
-        gain  = delta.clip(lower=0).ewm(span=14, adjust=False).mean()
-        loss  = (-delta.clip(upper=0)).ewm(span=14, adjust=False).mean()
-        plot['RSI'] = 100 - 100 / (1 + gain / loss)
+        vol_colors = [
+            '#3fb950' if plot['Close'].iloc[i] >= plot['Open'].iloc[i] else '#f85149'
+            for i in range(len(plot))
+        ]
 
         fig_price = make_subplots(rows=2, cols=1, shared_xaxes=True,
                                    row_heights=[0.65, 0.35], vertical_spacing=0.04)
@@ -261,96 +262,53 @@ if go_btn and symbol.strip():
             line=dict(color='#58a6ff', width=1.5), name='EMA 50'), row=1, col=1)
         fig_price.add_trace(go.Scatter(x=plot.index, y=plot['EMA200'],
             line=dict(color='#f0883e', width=1.5), name='EMA 200'), row=1, col=1)
-        fig_price.add_trace(go.Scatter(x=plot.index, y=plot['RSI'],
-            line=dict(color='#bc8cff', width=1.5), name='RSI'), row=2, col=1)
-        fig_price.add_hline(y=70, line=dict(color='#f85149', dash='dot', width=1), row=2, col=1)
-        fig_price.add_hline(y=30, line=dict(color='#3fb950', dash='dot', width=1), row=2, col=1)
+        fig_price.add_trace(go.Bar(x=plot.index, y=plot['Volume'],
+            marker_color=vol_colors, name='Volume', opacity=0.7), row=2, col=1)
         fig_price.update_layout(
             template='plotly_dark', height=420, xaxis_rangeslider_visible=False,
             paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
             margin=dict(l=0, r=0, t=10, b=0), legend=dict(orientation='h', y=1.05))
         fig_price.update_yaxes(title_text='Price (₹)', row=1, col=1, gridcolor='#21262d')
-        fig_price.update_yaxes(title_text='RSI', row=2, col=1, gridcolor='#21262d',
-                                range=[0, 100])
+        fig_price.update_yaxes(title_text='Volume',    row=2, col=1, gridcolor='#21262d')
         st.plotly_chart(fig_price, use_container_width=True)
 
-    # ── TAB 3: Fundamental ────────────────────────────────────────────────────
-    with tab3:
-        st.markdown(f"### Fundamental Score: **{f['score']} / 100**")
-
-        fig_f = go.Figure()
-        fn = list(f['sub_scores'].keys())
-        fv = list(f['sub_scores'].values())
-        fc2 = ["#34d399" if v >= 65 else "#fbbf24" if v >= 45 else "#fb7185" for v in fv]
-        fig_f.add_trace(go.Bar(x=fn, y=fv, marker_color=fc2,
-                                text=[f"{v}" for v in fv], textposition='outside'))
-        fig_f.update_layout(template='plotly_dark', height=220,
-                             paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
-                             yaxis=dict(range=[0, 110], showgrid=False),
-                             margin=dict(l=0, r=0, t=10, b=0), showlegend=False)
-        st.plotly_chart(fig_f, use_container_width=True)
-
-        rows = "".join(f'<div class="metric-row"><span class="metric-name">{k}</span>'
-                       f'<span class="metric-value">{v}</span></div>'
-                       for k, v in f['metrics'].items())
-        st.markdown(f'<div style="background:#161b22;border:1px solid #30363d;border-radius:10px;padding:14px">{rows}</div>',
-                    unsafe_allow_html=True)
-
-    # ── TAB 4: Momentum ───────────────────────────────────────────────────────
-    with tab4:
-        st.markdown(f"### Momentum Score: **{m['score']} / 100**")
-
-        fig_m = go.Figure()
-        mn = list(m['sub_scores'].keys())
-        mv = list(m['sub_scores'].values())
-        mc = ["#34d399" if v >= 65 else "#fbbf24" if v >= 45 else "#fb7185" for v in mv]
-        fig_m.add_trace(go.Bar(x=mn, y=mv, marker_color=mc,
-                                text=[f"{v}" for v in mv], textposition='outside'))
-        fig_m.update_layout(template='plotly_dark', height=220,
-                             paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
-                             yaxis=dict(range=[0, 110], showgrid=False),
-                             margin=dict(l=0, r=0, t=10, b=0), showlegend=False)
-        st.plotly_chart(fig_m, use_container_width=True)
-
-        rows = "".join(f'<div class="metric-row"><span class="metric-name">{k}</span>'
-                       f'<span class="metric-value">{v}</span></div>'
-                       for k, v in m['metrics'].items())
-        st.markdown(f'<div style="background:#161b22;border:1px solid #30363d;border-radius:10px;padding:14px">{rows}</div>',
-                    unsafe_allow_html=True)
-
-    # ── CSV Export for Power BI ───────────────────────────────────────────────
+    # ── CSV Export ────────────────────────────────────────────────────────────
     st.markdown("---")
     st.markdown("### 📤 Export for Power BI")
 
+    ey = f['raw']['pe']
+    ey_val = round(1 / ey * 100, 2) if (ey and ey > 0) else None
+
     export_row = {
-        'Timestamp':         datetime.now().strftime('%Y-%m-%d %H:%M'),
-        'Symbol':            result['symbol'],
-        'Company':           result['company'],
-        'Sector':            result['sector'],
-        'Price':             result['price'],
-        'Final Score':       result['final_score'],
-        'Rating':            result['rating'].split(' ', 1)[-1],
-        'Technical Score':   t['score'],
-        'Fundamental Score': f['score'],
-        'Piotroski Score':   p['f_score'],
-        'Momentum Score':    m['score'],
-        'RSI':               t['raw']['rsi'],
-        'P/E Ratio':         f['raw']['pe'],
-        'ROE %':             round(f['raw']['roe'] * 100, 2) if f['raw']['roe'] else None,
-        'Revenue Growth %':  round(f['raw']['growth'] * 100, 2) if f['raw']['growth'] else None,
-        'Debt/Equity':       f['raw']['de'],
-        '6M Return %':       round(m['raw']['r6m'] * 100, 2) if m['raw']['r6m'] else None,
-        '52W Position %':    round(m['raw']['pos52'], 1),
+        'Timestamp':             datetime.now().strftime('%Y-%m-%d %H:%M'),
+        'Symbol':                result['symbol'],
+        'Company':               result['company'],
+        'Sector':                result['sector'],
+        'Price':                 result['price'],
+        'Final Score':           result['final_score'],
+        'Rating':                result['rating'].split(' ', 1)[-1],
+        'Value & Quality Score': f['score'],
+        'Momentum Score':        m['score'],
+        'Price Trend Score':     t['score'],
+        'ROE %':                 round(f['raw']['roe'] * 100, 2) if f['raw']['roe'] else None,
+        'Price/Book':            f['raw']['pb'],
+        'Earnings Yield %':      ey_val,
+        'Debt/Equity':           f['raw']['de'],
+        'Profit Margin %':       round(f['raw']['margin'] * 100, 2) if f['raw']['margin'] else None,
+        '6M Return %':           round(m['raw']['r6m'] * 100, 2) if m['raw']['r6m'] else None,
+        '3M Return %':           round(m['raw']['r3m'] * 100, 2) if m['raw']['r3m'] else None,
+        '52W Position %':        round(m['raw']['pos52'], 1),
+        'EMA 50':                round(t['raw']['ema50'], 2),
+        'EMA 200':               round(t['raw']['ema200'], 2),
+        'Volume Ratio':          round(t['raw']['vol_ratio'], 2),
     }
 
-    # Save to cumulative CSV
     export_path = Path(__file__).parent.parent / 'exports' / 'stock_ratings.csv'
     export_path.parent.mkdir(exist_ok=True)
     df_row = pd.DataFrame([export_row])
     write_header = not export_path.exists()
     df_row.to_csv(export_path, mode='a', header=write_header, index=False)
 
-    # Download button
     csv_bytes = df_row.to_csv(index=False).encode()
     st.download_button(
         label="⬇️ Download this result as CSV",
@@ -358,4 +316,4 @@ if go_btn and symbol.strip():
         file_name=f"{result['symbol']}_{datetime.now().strftime('%Y%m%d')}.csv",
         mime='text/csv',
     )
-    st.caption(f"Result also auto-saved to `exports/stock_ratings.csv` — connect this file in Power BI for live reporting.")
+    st.caption("Result also auto-saved to `exports/stock_ratings.csv` — connect this file in Power BI for live reporting.")

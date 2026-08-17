@@ -23,32 +23,6 @@ def safe_get(info: dict, *keys, default=None):
     return default
 
 
-def stmt_val(df: pd.DataFrame, *names):
-    """Get most recent annual value from a financial statement DataFrame."""
-    if df is None or df.empty:
-        return None
-    for name in names:
-        if name in df.index:
-            row = df.loc[name].dropna()
-            if not row.empty:
-                return float(row.iloc[0])
-    return None
-
-
-def stmt_vals(df: pd.DataFrame, *names, n=2):
-    """Get last n annual values (newest first)."""
-    if df is None or df.empty:
-        return [None] * n
-    for name in names:
-        if name in df.index:
-            row = df.loc[name].dropna()
-            vals = [float(v) for v in row.iloc[:n]]
-            while len(vals) < n:
-                vals.append(None)
-            return vals
-    return [None] * n
-
-
 def fetch(symbol: str) -> dict:
     symbol = resolve_symbol(symbol)
     t = yf.Ticker(symbol)
@@ -65,25 +39,8 @@ def fetch(symbol: str) -> dict:
     except Exception:
         pass
 
-    income, balance, cashflow = pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
-    try:
-        income = t.financials
-    except Exception:
-        pass
-    try:
-        balance = t.balance_sheet
-    except Exception:
-        pass
-    try:
-        cashflow = t.cashflow
-    except Exception:
-        pass
-
     return {
         'symbol': symbol,
-        'hist': hist,
-        'info': info,
-        'income': income,
-        'balance': balance,
-        'cashflow': cashflow,
+        'hist':   hist,
+        'info':   info,
     }

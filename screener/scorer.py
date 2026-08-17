@@ -1,6 +1,6 @@
-from screener import technical, fundamental, piotroski, momentum
+from screener import technical, fundamental, momentum
 
-WEIGHTS = {'technical': 0.25, 'fundamental': 0.35, 'piotroski': 0.20, 'momentum': 0.20}
+WEIGHTS = {'fundamental': 0.40, 'momentum': 0.35, 'technical': 0.25}
 
 
 def rating(score: float) -> tuple:
@@ -12,34 +12,31 @@ def rating(score: float) -> tuple:
 
 
 def run(data: dict) -> dict:
-    t = technical.compute(data['hist'])
     f = fundamental.compute(data['info'])
-    p = piotroski.compute(data['income'], data['balance'], data['cashflow'], data['info'])
     m = momentum.compute(data['hist'])
+    t = technical.compute(data['hist'])
 
     score = (
-        t['score'] * WEIGHTS['technical'] +
         f['score'] * WEIGHTS['fundamental'] +
-        p['score'] * WEIGHTS['piotroski'] +
-        m['score'] * WEIGHTS['momentum']
+        m['score'] * WEIGHTS['momentum'] +
+        t['score'] * WEIGHTS['technical']
     )
     score = round(score, 1)
     label, color = rating(score)
 
     info = data['info']
     return {
-        'symbol':        data['symbol'],
-        'company':       info.get('longName', data['symbol']),
-        'sector':        info.get('sector', 'N/A'),
-        'industry':      info.get('industry', 'N/A'),
-        'market_cap':    info.get('marketCap'),
-        'price':         float(data['hist']['Close'].iloc[-1]),
-        'final_score':   score,
-        'rating':        label,
-        'rating_color':  color,
-        'technical':     t,
-        'fundamental':   f,
-        'piotroski':     p,
-        'momentum':      m,
-        'hist':          data['hist'],
+        'symbol':       data['symbol'],
+        'company':      info.get('longName', data['symbol']),
+        'sector':       info.get('sector', 'N/A'),
+        'industry':     info.get('industry', 'N/A'),
+        'market_cap':   info.get('marketCap'),
+        'price':        float(data['hist']['Close'].iloc[-1]),
+        'final_score':  score,
+        'rating':       label,
+        'rating_color': color,
+        'fundamental':  f,
+        'momentum':     m,
+        'technical':    t,
+        'hist':         data['hist'],
     }
